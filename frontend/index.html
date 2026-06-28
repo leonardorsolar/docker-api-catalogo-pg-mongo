@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PostgreSQL vs MongoDB</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f5f5f5; min-height: 100vh; }
+
+    .tabs { display: flex; background: #fff; border-bottom: 1px solid #e5e5e5; padding: 0 24px; gap: 4px; }
+    .tab { padding: 14px 18px; font-size: 14px; font-weight: 500; cursor: pointer; border-bottom: 2px solid transparent; color: #888; transition: all .15s; white-space: nowrap; }
+    .tab.active { color: #1a1a1a; border-bottom-color: #6366f1; }
+    .tab-content { display: none; padding: 24px; max-width: 960px; margin: 0 auto; }
+    .tab-content.active { display: block; }
+
+    .card { background: #fff; border: 1px solid #e5e5e5; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+    .card-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; color: #aaa; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
+
+    .badge { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; }
+    .badge.pg    { background: #dbeafe; color: #1e40af; }
+    .badge.mongo { background: #dcfce7; color: #166534; }
+    .badge.prob  { background: #fee2e2; color: #991b1b; }
+
+    .btn { border: none; border-radius: 8px; font-size: 13px; font-weight: 600; font-family: inherit; padding: 8px 16px; cursor: pointer; transition: all .15s; }
+    .btn-pg    { background: #3b82f6; color: #fff; }
+    .btn-pg:hover { background: #2563eb; }
+    .btn-mongo { background: #16a34a; color: #fff; }
+    .btn-mongo:hover { background: #15803d; }
+    .btn-outline { background: #fff; border: 1px solid #e0e0e0; color: #444; font-size: 12px; }
+    .btn-outline:hover { background: #f5f5f5; }
+
+    /* Tabela de schema */
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: #aaa; padding: 6px 10px; border-bottom: 1px solid #e5e5e5; }
+    td { padding: 8px 10px; border-bottom: 1px solid #f0f0f0; vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    .null-cell { color: #d1d5db; font-style: italic; font-size: 12px; }
+    .val-cell  { color: #1a1a1a; font-family: 'Courier New', monospace; font-size: 12px; }
+    .col-name  { font-family: 'Courier New', monospace; font-size: 12px; color: #374151; }
+    .col-null  { font-size: 11px; color: #ef4444; font-weight: 600; }
+    .col-ok    { font-size: 11px; color: #16a34a; font-weight: 600; }
+    tr.highlighted td { background: #fef2f2; }
+    tr.highlighted .null-cell { color: #fca5a5; }
+
+    /* Documento MongoDB */
+    .doc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .doc-card { border-radius: 10px; padding: 14px; border: 1px solid; }
+    .doc-card.tv       { background: #eff6ff; border-color: #bfdbfe; }
+    .doc-card.camiseta { background: #fdf4ff; border-color: #e9d5ff; }
+    .doc-card.notebook { background: #f0fdf4; border-color: #bbf7d0; }
+    .doc-tipo { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 8px; }
+    .doc-card.tv       .doc-tipo { color: #1d4ed8; }
+    .doc-card.camiseta .doc-tipo { color: #7c3aed; }
+    .doc-card.notebook .doc-tipo { color: #15803d; }
+    .doc-nome { font-size: 14px; font-weight: 600; color: #1a1a1a; margin-bottom: 8px; }
+    .doc-attrs { display: flex; flex-direction: column; gap: 3px; }
+    .doc-attr { font-size: 12px; display: flex; gap: 6px; }
+    .doc-key  { color: #6b7280; min-width: 90px; }
+    .doc-val  { color: #1a1a1a; font-family: 'Courier New', monospace; }
+    .doc-extra { font-size: 11px; color: #7c3aed; font-style: italic; margin-top: 4px; }
+
+    /* Comparação */
+    .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .compare-box { border-radius: 10px; padding: 14px; }
+    .compare-box.pg    { background: #eff6ff; border: 1px solid #bfdbfe; }
+    .compare-box.mongo { background: #f0fdf4; border: 1px solid #bbf7d0; }
+    .compare-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 10px; }
+    .compare-box.pg    .compare-label { color: #1d4ed8; }
+    .compare-box.mongo .compare-label { color: #15803d; }
+    .compare-box p, .compare-box li { font-size: 13px; color: #444; line-height: 1.6; }
+    .compare-box ul { padding-left: 16px; }
+
+    /* Form cadastro */
+    .form-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    input, select {
+      background: #fafafa; border: 1px solid #e0e0e0; border-radius: 8px;
+      color: #1a1a1a; font-size: 13px; font-family: inherit;
+      padding: 8px 12px; outline: none; transition: border-color .2s; flex: 1; min-width: 120px;
+    }
+    input:focus, select:focus { border-color: #6366f1; }
+    .attrs-box { background: #fafafa; border: 1px solid #e5e5e5; border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+    .attrs-box label { font-size: 12px; color: #666; display: block; margin-bottom: 6px; font-weight: 500; }
+
+    .null-count { display: inline-flex; align-items: center; gap: 6px; background: #fee2e2; color: #991b1b; font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 20px; }
+    .ok-count   { display: inline-flex; align-items: center; gap: 6px; background: #dcfce7; color: #166534; font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 20px; }
+
+    .empty { text-align: center; color: #bbb; font-size: 13px; padding: 20px 0; }
+    .feedback { font-size: 13px; margin-top: 10px; padding: 8px 12px; border-radius: 8px; }
+    .feedback.ok   { background: #dcfce7; color: #166534; }
+    .feedback.erro { background: #fee2e2; color: #991b1b; }
+  </style>
+</head>
+<body>
+
+<div class="tabs">
+  <div class="tab active" onclick="mudarAba('problema', this)">🐘 Ato 1 — O Problema (PostgreSQL)</div>
+  <div class="tab" onclick="mudarAba('solucao', this)">🍃 Ato 2 — A Solução (MongoDB)</div>
+  <div class="tab" onclick="mudarAba('cadastro', this)">✏️ Cadastrar Produto</div>
+  <div class="tab" onclick="mudarAba('comparar', this)">⚖️ Quando usar cada um</div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<!-- ABA 1 — O PROBLEMA                                                      -->
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<div id="aba-problema" class="tab-content active">
+
+  <div class="card">
+    <div class="card-title">
+      <span>O problema: uma tabela para tudo <span class="badge prob">Problema</span></span>
+      <button class="btn btn-outline" onclick="carregarSchemaPg()">↻ Ver schema</button>
+    </div>
+    <p style="font-size:13px;color:#555;margin-bottom:14px;line-height:1.6">
+      Para guardar TV, Camiseta e Notebook na mesma tabela PostgreSQL, precisamos de <strong>17 colunas</strong>.
+      Cada produto usa apenas as suas — o resto fica <span style="color:#ef4444;font-weight:600">NULL</span>.
+    </p>
+    <div id="schema-pg"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>Produtos no PostgreSQL — veja os NULLs <span class="badge pg">PostgreSQL</span></span>
+      <div style="display:flex;gap:8px;align-items:center">
+        <select id="pg-cat" onchange="carregarProdutosPg()" style="flex:none;width:160px">
+          <option value="">Todas categorias</option>
+          <option value="TV">TV</option>
+          <option value="Camiseta">Camiseta</option>
+          <option value="Notebook">Notebook</option>
+        </select>
+        <button class="btn btn-outline" onclick="carregarProdutosPg()">↻ Carregar</button>
+      </div>
+    </div>
+    <div id="pg-null-counter" style="margin-bottom:12px"></div>
+    <div id="pg-produtos" style="overflow-x:auto"></div>
+  </div>
+
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<!-- ABA 2 — A SOLUÇÃO                                                       -->
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<div id="aba-solucao" class="tab-content">
+
+  <div class="card">
+    <div class="card-title">
+      <span>A solução: cada documento tem seus próprios campos <span class="badge mongo">MongoDB</span></span>
+      <div style="display:flex;gap:8px;align-items:center">
+        <select id="mongo-cat" onchange="carregarProdutosMongo()" style="flex:none;width:160px">
+          <option value="">Todas categorias</option>
+          <option value="TV">TV</option>
+          <option value="Camiseta">Camiseta</option>
+          <option value="Notebook">Notebook</option>
+        </select>
+        <button class="btn btn-outline" onclick="carregarProdutosMongo()">↻ Carregar</button>
+      </div>
+    </div>
+    <p style="font-size:13px;color:#555;margin-bottom:14px;line-height:1.6">
+      No MongoDB, cada produto tem <strong>apenas os campos que fazem sentido para ele</strong>.
+      Sem colunas vazias. Sem NULLs. Sem schema forçado.
+    </p>
+    <div id="mongo-produtos" class="doc-grid">
+      <p class="empty">Clique em "Carregar" para ver os documentos</p>
+    </div>
+  </div>
+
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<!-- ABA 3 — CADASTRAR                                                       -->
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<div id="aba-cadastro" class="tab-content">
+
+  <div class="card">
+    <div class="card-title">Cadastrar produto — compare a experiência</div>
+    <div class="compare" style="margin-bottom:0">
+
+      <!-- Cadastro PostgreSQL -->
+      <div>
+        <p style="font-size:12px;font-weight:600;color:#1d4ed8;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">🐘 PostgreSQL</p>
+        <div class="form-row">
+          <input type="text"   id="pg-nome"  placeholder="Nome do produto" />
+          <input type="number" id="pg-preco" placeholder="Preço" step="0.01" />
+        </div>
+        <div class="form-row">
+          <select id="pg-cat2" onchange="mostrarCamposPg()">
+            <option value="">Selecione a categoria</option>
+            <option value="TV">TV</option>
+            <option value="Camiseta">Camiseta</option>
+            <option value="Notebook">Notebook</option>
+          </select>
+        </div>
+        <div id="campos-pg" class="attrs-box" style="display:none"></div>
+        <button class="btn btn-pg" onclick="cadastrarPg()">Cadastrar no PostgreSQL</button>
+        <div id="fb-pg" class="feedback" style="display:none"></div>
+      </div>
+
+      <!-- Cadastro MongoDB -->
+      <div>
+        <p style="font-size:12px;font-weight:600;color:#15803d;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">🍃 MongoDB</p>
+        <div class="form-row">
+          <input type="text"   id="mongo-nome"  placeholder="Nome do produto" />
+          <input type="number" id="mongo-preco" placeholder="Preço" step="0.01" />
+        </div>
+        <div class="form-row">
+          <select id="mongo-cat2" onchange="mostrarCamposMongo()">
+            <option value="">Selecione a categoria</option>
+            <option value="TV">TV</option>
+            <option value="Camiseta">Camiseta</option>
+            <option value="Notebook">Notebook</option>
+          </select>
+        </div>
+        <div id="campos-mongo" class="attrs-box" style="display:none"></div>
+        <button class="btn btn-mongo" onclick="cadastrarMongo()">Cadastrar no MongoDB</button>
+        <div id="fb-mongo" class="feedback" style="display:none"></div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<!-- ABA 4 — COMPARAÇÃO                                                      -->
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<div id="aba-comparar" class="tab-content">
+
+  <div class="card">
+    <div class="card-title">O problema dos NULLs — visualmente</div>
+    <div class="compare">
+      <div class="compare-box pg">
+        <div class="compare-label">🐘 PostgreSQL — tabela única</div>
+        <table style="font-size:12px">
+          <tr><th>produto</th><th>polegadas</th><th>tamanho</th><th>ram_gb</th></tr>
+          <tr><td>Smart TV</td><td style="color:#16a34a">55</td><td style="color:#d1d5db;font-style:italic">NULL</td><td style="color:#d1d5db;font-style:italic">NULL</td></tr>
+          <tr><td>Camiseta</td><td style="color:#d1d5db;font-style:italic">NULL</td><td style="color:#16a34a">M</td><td style="color:#d1d5db;font-style:italic">NULL</td></tr>
+          <tr><td>Notebook</td><td style="color:#d1d5db;font-style:italic">NULL</td><td style="color:#d1d5db;font-style:italic">NULL</td><td style="color:#16a34a">16</td></tr>
+        </table>
+        <p style="color:#991b1b;font-size:12px;margin-top:8px">⚠️ 17 colunas. Cada produto usa ~5. O resto é NULL.</p>
+      </div>
+      <div class="compare-box mongo">
+        <div class="compare-label">🍃 MongoDB — documentos livres</div>
+        <p style="font-size:12px;margin-bottom:6px">{ nome: "Smart TV", <strong>polegadas: 55</strong>, resolucao: "4K" }</p>
+        <p style="font-size:12px;margin-bottom:6px">{ nome: "Camiseta", <strong>tamanho: "M"</strong>, cor: "Azul" }</p>
+        <p style="font-size:12px;margin-bottom:6px">{ nome: "Notebook", <strong>ram_gb: 16</strong>, ssd_gb: 512 }</p>
+        <p style="color:#166534;font-size:12px;margin-top:8px">✅ Cada documento tem exatamente seus campos.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Quando usar cada um</div>
+    <div class="compare">
+      <div class="compare-box pg">
+        <div class="compare-label">🐘 Use PostgreSQL quando</div>
+        <ul>
+          <li>Dados têm relações (pedido → cliente → produto)</li>
+          <li>Estrutura é conhecida e estável</li>
+          <li>Precisa de transações (financeiro, estoque)</li>
+          <li>Relatórios e agregações complexas com SQL</li>
+          <li>Integridade dos dados é crítica</li>
+        </ul>
+      </div>
+      <div class="compare-box mongo">
+        <div class="compare-label">🍃 Use MongoDB quando</div>
+        <ul>
+          <li>Cada registro tem atributos diferentes</li>
+          <li>Estrutura muda com frequência</li>
+          <li>Guarda documentos JSON como chegam</li>
+          <li>Logs, eventos, dados de sensores</li>
+          <li>Escala horizontal de escrita</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Precisam ser usados juntos?</div>
+    <p style="font-size:13px;color:#555;line-height:1.7;margin-bottom:12px">
+      Na maioria dos projetos: <strong>não</strong>. Escolha um e vá fundo.<br>
+      Mas em sistemas maiores faz sentido usar os dois com papéis distintos:
+    </p>
+    <div class="compare">
+      <div class="compare-box pg">
+        <div class="compare-label">🐘 PostgreSQL cuida de</div>
+        <p>Pedidos, pagamentos, usuários, estoque — tudo que precisa de consistência e relações entre tabelas.</p>
+      </div>
+      <div class="compare-box mongo">
+        <div class="compare-label">🍃 MongoDB cuida de</div>
+        <p>Catálogo de produtos (atributos variados por categoria), logs de eventos, dados de comportamento do usuário.</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const API = 'http://localhost:3001'
+
+function mudarAba(id, el) {
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'))
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'))
+  document.getElementById('aba-' + id).classList.add('active')
+  el.classList.add('active')
+}
+
+// ── Schema PostgreSQL ──────────────────────────────────────────────────────
+async function carregarSchemaPg() {
+  const res  = await fetch(`${API}/pg/schema`)
+  const cols = await res.json()
+  const el   = document.getElementById('schema-pg')
+
+  el.innerHTML = `
+    <table>
+      <thead><tr><th>Coluna</th><th>Tipo</th><th>Aceita NULL?</th><th>Usado por</th></tr></thead>
+      <tbody>
+        ${cols.map(c => {
+          const usadoPor = {
+            id:'Todos', nome:'Todos', categoria:'Todos', preco:'Todos',
+            polegadas:'TV', resolucao:'TV', frequencia:'TV', hdmi:'TV', smart:'TV',
+            tamanho:'Camiseta', cor:'Camiseta', material:'Camiseta', genero:'Camiseta',
+            processador:'Notebook', ram_gb:'Notebook', ssd_gb:'Notebook', tela_nb:'Notebook', sistema_op:'Notebook'
+          }[c.column_name] || '?'
+          const isNullable = c.is_nullable === 'YES'
+          const isCommon   = ['id','nome','categoria','preco'].includes(c.column_name)
+          return `<tr ${isNullable && !isCommon ? 'class="highlighted"' : ''}>
+            <td class="col-name">${c.column_name}</td>
+            <td style="font-size:12px;color:#6b7280">${c.data_type}</td>
+            <td>${isNullable ? '<span class="col-null">NULL ⚠️</span>' : '<span class="col-ok">NOT NULL ✅</span>'}</td>
+            <td style="font-size:12px;color:#444">${usadoPor}</td>
+          </tr>`
+        }).join('')}
+      </tbody>
+    </table>
+    <p style="font-size:12px;color:#991b1b;margin-top:10px">
+      ⚠️ ${cols.filter(c => c.is_nullable==='YES').length} colunas aceitam NULL — a maioria ficará vazia dependendo da categoria do produto.
+    </p>
+  `
+}
+
+// ── Produtos PostgreSQL ────────────────────────────────────────────────────
+async function carregarProdutosPg() {
+  const cat = document.getElementById('pg-cat').value
+  const url = cat ? `${API}/pg/produtos?categoria=${cat}` : `${API}/pg/produtos`
+  const res  = await fetch(url)
+  const data = await res.json()
+
+  if (!data.length) {
+    document.getElementById('pg-produtos').innerHTML = '<p class="empty">Nenhum produto encontrado.</p>'
+    document.getElementById('pg-null-counter').innerHTML = ''
+    return
+  }
+
+  // Conta NULLs
+  let totalNulls = 0
+  data.forEach(p => { Object.values(p).forEach(v => { if (v === null) totalNulls++ }) })
+
+  document.getElementById('pg-null-counter').innerHTML = `
+    <span class="null-count">⚠️ ${totalNulls} valores NULL nos ${data.length} produtos exibidos</span>
+  `
+
+  const colunas = Object.keys(data[0])
+  document.getElementById('pg-produtos').innerHTML = `
+    <table>
+      <thead><tr>${colunas.map(c => `<th>${c}</th>`).join('')}</tr></thead>
+      <tbody>
+        ${data.map(p => `<tr>${colunas.map(c =>
+          p[c] === null
+            ? `<td class="null-cell">NULL</td>`
+            : `<td class="val-cell">${String(p[c]).length > 15 ? String(p[c]).slice(0,15)+'…' : p[c]}</td>`
+        ).join('')}</tr>`).join('')}
+      </tbody>
+    </table>
+  `
+}
+
+// ── Produtos MongoDB ───────────────────────────────────────────────────────
+async function carregarProdutosMongo() {
+  const cat = document.getElementById('mongo-cat').value
+  const url = cat ? `${API}/mongo/produtos?categoria=${cat}` : `${API}/mongo/produtos`
+  const res  = await fetch(url)
+  const data = await res.json()
+
+  const tipoClass = { TV: 'tv', Camiseta: 'camiseta', Notebook: 'notebook' }
+  const excluir   = ['_id', '__v', 'createdAt', 'updatedAt']
+
+  document.getElementById('mongo-produtos').innerHTML = data.map(p => {
+    const cls    = tipoClass[p.categoria] || 'tv'
+    const campos = Object.entries(p).filter(([k]) => !excluir.includes(k) && k !== 'nome' && k !== 'categoria')
+    const extras = campos.filter(([k]) => !['preco'].includes(k))
+    const isExtra = (k) => !['preco','polegadas','resolucao','frequencia_hz','entradas_hdmi','smart_tv','marca',
+      'tamanho','cor','material','genero','manga','processador','ram_gb','ssd_gb','tela_polegadas','sistema_operacional'].includes(k)
+
+    return `
+      <div class="doc-card ${cls}">
+        <div class="doc-tipo">${p.categoria}</div>
+        <div class="doc-nome">${p.nome}</div>
+        <div class="doc-attrs">
+          ${campos.map(([k, v]) => `
+            <div class="doc-attr">
+              <span class="doc-key">${k}:</span>
+              <span class="doc-val" style="${isExtra(k) ? 'color:#7c3aed' : ''}">${v === true ? 'sim' : v === false ? 'não' : v}</span>
+            </div>
+          `).join('')}
+        </div>
+        ${campos.some(([k]) => isExtra(k)) ? '<div class="doc-extra">✦ campo exclusivo deste produto</div>' : ''}
+      </div>
+    `
+  }).join('') || '<p class="empty">Nenhum produto encontrado.</p>'
+}
+
+// ── Campos dinâmicos por categoria ────────────────────────────────────────
+const camposPorCategoria = {
+  TV: [
+    { id: 'polegadas',    label: 'Polegadas',     type: 'number' },
+    { id: 'resolucao',    label: 'Resolução',      type: 'text', placeholder: 'ex: 4K' },
+    { id: 'frequencia',   label: 'Frequência (Hz)',type: 'number' },
+    { id: 'hdmi',         label: 'Entradas HDMI',  type: 'number' },
+  ],
+  Camiseta: [
+    { id: 'tamanho',  label: 'Tamanho',   type: 'text', placeholder: 'P, M, G, GG' },
+    { id: 'cor',      label: 'Cor',       type: 'text' },
+    { id: 'material', label: 'Material',  type: 'text', placeholder: 'ex: Algodão' },
+    { id: 'genero',   label: 'Gênero',    type: 'text', placeholder: 'Masculino, Feminino...' },
+  ],
+  Notebook: [
+    { id: 'processador', label: 'Processador', type: 'text', placeholder: 'ex: Intel i7' },
+    { id: 'ram_gb',      label: 'RAM (GB)',     type: 'number' },
+    { id: 'ssd_gb',      label: 'SSD (GB)',     type: 'number' },
+    { id: 'tela_nb',     label: 'Tela (pol)',   type: 'number', step: '0.1' },
+  ]
+}
+
+function renderCampos(containerId, categoria) {
+  const el = document.getElementById(containerId)
+  const campos = camposPorCategoria[categoria] || []
+  el.style.display = 'block'
+  el.innerHTML = `<label>Atributos de ${categoria}:</label>` +
+    campos.map(c => `
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <span style="font-size:12px;color:#555;min-width:110px">${c.label}</span>
+        <input type="${c.type}" id="${containerId}-${c.id}" placeholder="${c.placeholder || ''}" ${c.step ? `step="${c.step}"` : ''} style="flex:1;min-width:0">
+      </div>
+    `).join('')
+}
+
+function mostrarCamposPg()    { renderCampos('campos-pg',    document.getElementById('pg-cat2').value) }
+function mostrarCamposMongo() { renderCampos('campos-mongo', document.getElementById('mongo-cat2').value) }
+
+function coletarAtributos(prefix, categoria) {
+  const campos = camposPorCategoria[categoria] || []
+  const obj = {}
+  campos.forEach(c => {
+    const el = document.getElementById(`${prefix}-${c.id}`)
+    if (el && el.value) obj[c.id] = c.type === 'number' ? parseFloat(el.value) : el.value
+  })
+  return obj
+}
+
+async function cadastrarPg() {
+  const nome      = document.getElementById('pg-nome').value.trim()
+  const preco     = document.getElementById('pg-preco').value
+  const categoria = document.getElementById('pg-cat2').value
+  const atributos = coletarAtributos('campos-pg', categoria)
+  const fb        = document.getElementById('fb-pg')
+
+  if (!nome || !preco || !categoria) {
+    fb.textContent = 'Preencha nome, preço e categoria.'
+    fb.className = 'feedback erro'; fb.style.display = 'block'; return
+  }
+
+  const res  = await fetch(`${API}/pg/produtos`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nome, preco: parseFloat(preco), categoria, ...atributos })
+  })
+  const data = await res.json()
+  fb.textContent = res.ok ? `✅ Criado no PostgreSQL (id=${data.id}). Os campos não preenchidos ficaram NULL.` : `Erro: ${data.erro}`
+  fb.className = `feedback ${res.ok ? 'ok' : 'erro'}`; fb.style.display = 'block'
+}
+
+async function cadastrarMongo() {
+  const nome      = document.getElementById('mongo-nome').value.trim()
+  const preco     = document.getElementById('mongo-preco').value
+  const categoria = document.getElementById('mongo-cat2').value
+  const atributos = coletarAtributos('campos-mongo', categoria)
+  const fb        = document.getElementById('fb-mongo')
+
+  if (!nome || !preco || !categoria) {
+    fb.textContent = 'Preencha nome, preço e categoria.'
+    fb.className = 'feedback erro'; fb.style.display = 'block'; return
+  }
+
+  const res  = await fetch(`${API}/mongo/produtos`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nome, preco: parseFloat(preco), categoria, ...atributos })
+  })
+  const data = await res.json()
+  const campos = Object.keys(data).filter(k => !['_id','__v','createdAt','updatedAt'].includes(k))
+  fb.textContent = res.ok ? `✅ Criado no MongoDB com ${campos.length} campos — exatamente o que você preencheu.` : `Erro: ${data.erro}`
+  fb.className = `feedback ${res.ok ? 'ok' : 'erro'}`; fb.style.display = 'block'
+}
+
+// Carrega automaticamente ao abrir
+carregarSchemaPg()
+carregarProdutosPg()
+</script>
+</body>
+</html>
